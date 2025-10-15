@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>簡易銀行系統</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        .account-card {
+            transition: transform 0.2s;
+        }
+        .account-card:hover {
+            transform: translateY(-2px);
+        }
+        .balance-positive {
+            color: #28a745;
+        }
+        .balance-negative {
+            color: #dc3545;
+        }
+        .transaction-item {
+            border-left: 4px solid #007bff;
+            padding-left: 15px;
+        }
+        .transaction-deposit {
+            border-left-color: #28a745;
+        }
+        .transaction-withdraw {
+            border-left-color: #dc3545;
+        }
+        .transaction-transfer {
+            border-left-color: #ffc107;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- 導航欄 -->
+        <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+            <div class="container">
+                <a class="navbar-brand" href="#">
+                    <i class="bi bi-bank"></i> 簡易銀行系統
+                </a>
+                <div class="navbar-nav ms-auto">
+                    <span class="navbar-text">
+                        總帳戶數: {{ accounts.length }}
+                    </span>
+                </div>
+            </div>
+        </nav>
+
+        <!-- 主要內容 -->
+        <div class="container mt-4">
+            <!-- 操作按鈕區域 -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button class="btn btn-success" @click="showCreateAccountModal = true">
+                            <i class="bi bi-plus-circle"></i> 創建帳戶
+                        </button>
+                        <button class="btn btn-primary" @click="showDepositModal = true">
+                            <i class="bi bi-arrow-down-circle"></i> 存款
+                        </button>
+                        <button class="btn btn-warning" @click="showWithdrawModal = true">
+                            <i class="bi bi-arrow-up-circle"></i> 提款
+                        </button>
+                        <button class="btn btn-info" @click="showTransferModal = true">
+                            <i class="bi bi-arrow-left-right"></i> 轉帳
+                        </button>
+                        <button class="btn btn-secondary" @click="loadAccounts">
+                            <i class="bi bi-arrow-clockwise"></i> 刷新
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 帳戶列表 -->
+            <div class="row" v-if="accounts.length > 0">
+                <div class="col-md-6 col-lg-4 mb-3" v-for="account in accounts" :key="account.id">
+                    <div class="card account-card h-100">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0">{{ account.name }}</h6>
+                            <span class="badge bg-primary">{{ account.id }}</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="text-muted">餘額</span>
+                                <span class="h5 mb-0" :class="account.balance >= 0 ? 'balance-positive' : 'balance-negative'">
+                                    ${{ account.balance.toFixed(2) }}
+                                </span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-sm btn-outline-primary" @click="viewTransactions(account.id)">
+                                    <i class="bi bi-list-ul"></i> 交易記錄
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 無帳戶提示 -->
+            <div class="row" v-else>
+                <div class="col-12">
+                    <div class="text-center py-5">
+                        <i class="bi bi-bank display-1 text-muted"></i>
+                        <h3 class="text-muted mt-3">尚無帳戶</h3>
+                        <p class="text-muted">點擊「創建帳戶」按鈕開始使用銀行系統</p>
+                        <button class="btn btn-success btn-lg" @click="showCreateAccountModal = true">
+                            <i class="bi bi-plus-circle"></i> 創建第一個帳戶
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 創建帳戶模態框 -->
+        <div class="modal fade" :class="{ show: showCreateAccountModal }" :style="{ display: showCreateAccountModal ? 'block' : 'none' }" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">創建新帳戶</h5>
+                        <button type="button" class="btn-close" @click="showCreateAccountModal = false"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form @submit.prevent="createAccount">
+                            <div class="mb-3">
+                                <label for="accountName" class="form-label">帳戶名稱</label>
+                                <input type="text" class="form-control" id="accountName" v-model="newAccount.name" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="initialBalance" class="form-label">初始餘額</label>
+                                <input type="number" class="form-control" id="initialBalance" v-model="newAccount.balance" step="0.01" min="0" required>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-success" :disabled="loading">
+                                    <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
+                                    創建帳戶
+                                </button>
+                                <button type="button" class="btn btn-secondary" @click="showCreateAccountModal = false">取消</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 存款模態框 -->
+        <div class="modal fade" :class="{ show: showDepositModal }" :style="{ display: showDepositModal ? 'block' : 'none' }" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">存款</h5>
+                        <button type="button" class="btn-close" @click="showDepositModal = false"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form @submit.prevent="deposit">
+                            <div class="mb-3">
+                                <label for="depositAccount" class="form-label">選擇帳戶</label>
+                                <select class="form-select" id="depositAccount" v-model="depositData.accountId" required>
+                                    <option value="">請選擇帳戶</option>
+                                    <option v-for="account in accounts" :key="account.id" :value="account.id">
+                                        {{ account.name }} ({{ account.id }})
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="depositAmount" class="form-label">存款金額</label>
+                                <input type="number" class="form-control" id="depositAmount" v-model="depositData.amount" step="0.01" min="0.01" required>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-success" :disabled="loading">
+                                    <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
+                                    存款
+                                </button>
+                                <button type="button" class="btn btn-secondary" @click="showDepositModal = false">取消</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 提款模態框 -->
+        <div class="modal fade" :class="{ show: showWithdrawModal }" :style="{ display: showWithdrawModal ? 'block' : 'none' }" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">提款</h5>
+                        <button type="button" class="btn-close" @click="showWithdrawModal = false"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form @submit.prevent="withdraw">
+                            <div class="mb-3">
+                                <label for="withdrawAccount" class="form-label">選擇帳戶</label>
+                                <select class="form-select" id="withdrawAccount" v-model="withdrawData.accountId" required>
+                                    <option value="">請選擇帳戶</option>
+                                    <option v-for="account in accounts" :key="account.id" :value="account.id">
+                                        {{ account.name }} (餘額: ${{ account.balance.toFixed(2) }})
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="withdrawAmount" class="form-label">提款金額</label>
+                                <input type="number" class="form-control" id="withdrawAmount" v-model="withdrawData.amount" step="0.01" min="0.01" required>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-warning" :disabled="loading">
+                                    <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
+                                    提款
+                                </button>
+                                <button type="button" class="btn btn-secondary" @click="showWithdrawModal = false">取消</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 轉帳模態框 -->
+        <div class="modal fade" :class="{ show: showTransferModal }" :style="{ display: showTransferModal ? 'block' : 'none' }" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">轉帳</h5>
+                        <button type="button" class="btn-close" @click="showTransferModal = false"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form @submit.prevent="transfer">
+                            <div class="mb-3">
+                                <label for="fromAccount" class="form-label">轉出帳戶</label>
+                                <select class="form-select" id="fromAccount" v-model="transferData.fromAccountId" required>
+                                    <option value="">請選擇轉出帳戶</option>
+                                    <option v-for="account in accounts" :key="account.id" :value="account.id">
+                                        {{ account.name }} (餘額: ${{ account.balance.toFixed(2) }})
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="toAccount" class="form-label">轉入帳戶</label>
+                                <select class="form-select" id="toAccount" v-model="transferData.toAccountId" required>
+                                    <option value="">請選擇轉入帳戶</option>
+                                    <option v-for="account in accounts" :key="account.id" :value="account.id">
+                                        {{ account.name }} ({{ account.id }})
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="transferAmount" class="form-label">轉帳金額</label>
+                                <input type="number" class="form-control" id="transferAmount" v-model="transferData.amount" step="0.01" min="0.01" required>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-info" :disabled="loading">
+                                    <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
+                                    轉帳
+                                </button>
+                                <button type="button" class="btn btn-secondary" @click="showTransferModal = false">取消</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 交易記錄模態框 -->
+        <div class="modal fade" :class="{ show: showTransactionsModal }" :style="{ display: showTransactionsModal ? 'block' : 'none' }" tabindex="-1">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">交易記錄</h5>
+                        <button type="button" class="btn-close" @click="showTransactionsModal = false"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div v-if="transactions.length === 0" class="text-center py-4">
+                            <i class="bi bi-receipt display-4 text-muted"></i>
+                            <p class="text-muted mt-3">尚無交易記錄</p>
+                        </div>
+                        <div v-else>
+                            <div v-for="transaction in transactions" :key="transaction.id" class="transaction-item mb-3 p-3 bg-light rounded">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <h6 class="mb-1">{{ getTransactionTypeText(transaction.type) }}</h6>
+                                        <small class="text-muted">{{ formatDate(transaction.timestamp) }}</small>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="h6 mb-0" :class="getTransactionAmountClass(transaction.type)">
+                                            {{ getTransactionAmountText(transaction.type, transaction.amount) }}
+                                        </span>
+                                        <div v-if="transaction.from_id || transaction.to_id" class="small text-muted">
+                                            <span v-if="transaction.from_id">從: {{ getAccountName(transaction.from_id) }}</span>
+                                            <span v-if="transaction.to_id">到: {{ getAccountName(transaction.to_id) }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 模態框背景 -->
+        <div v-if="showCreateAccountModal || showDepositModal || showWithdrawModal || showTransferModal || showTransactionsModal" 
+             class="modal-backdrop fade show" @click="closeAllModals"></div>
+
+        <!-- 通知區域 -->
+        <div class="position-fixed top-0 end-0 p-3" style="z-index: 1050;">
+            <div v-for="(notification, index) in notifications" :key="index" 
+                 class="toast show" role="alert">
+                <div class="toast-header" :class="notification.type === 'success' ? 'bg-success text-white' : 'bg-danger text-white'">
+                    <i :class="notification.type === 'success' ? 'bi bi-check-circle' : 'bi bi-exclamation-triangle'" class="me-2"></i>
+                    <strong class="me-auto">{{ notification.type === 'success' ? '成功' : '錯誤' }}</strong>
+                    <button type="button" class="btn-close btn-close-white" @click="removeNotification(index)"></button>
+                </div>
+                <div class="toast-body">
+                    {{ notification.message }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Vue.js -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

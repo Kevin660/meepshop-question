@@ -1,0 +1,37 @@
+services:
+  # 後端 Go 服務
+  backend:
+    build:
+      context: ./q2_backend
+      dockerfile: Dockerfile
+    container_name: banking-backend
+    ports:
+      - "8080:8080"
+    environment:
+      - GIN_MODE=release
+    networks:
+      - banking-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # 前端 Nginx 服務
+  frontend:
+    build:
+      context: ./q2_frontend
+      dockerfile: Dockerfile
+    container_name: banking-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - banking-network
+
+networks:
+  banking-network:
+    driver: bridge
